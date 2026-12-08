@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Challenge #1</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{color-scheme:dark;--pink:#e7a8bc;--muted:#b9aab0}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#291b25 0,#100d11 48%,#080709 100%);color:#f8edf1;font-family:Georgia,serif}
+main{width:min(720px,92%);margin:0 auto;padding:42px 0 70px}.brand{text-align:center;letter-spacing:.34em;color:var(--pink);font:11px Arial,sans-serif}
+h1{text-align:center;font-size:clamp(38px,9vw,64px);font-weight:400;letter-spacing:.06em;margin:12px 0 8px}
+.sub{text-align:center;color:var(--muted);font:13px Arial,sans-serif;letter-spacing:.08em;margin-bottom:34px}
+.panel{border:1px solid #684454;background:#140f14dd;border-radius:18px;padding:24px;margin:18px 0;box-shadow:0 16px 50px #0006}
+h2{font-weight:400;color:var(--pink);font-size:23px;margin:0 0 16px}
+label{display:block;color:#d9c7ce;font:13px Arial,sans-serif;margin:16px 0 7px}
+input,textarea{width:100%;background:#0b090c;border:1px solid #60404e;border-radius:9px;padding:13px;color:white;font:15px Arial,sans-serif}
+textarea{min-height:70px;resize:vertical}button{border:1px solid #d69bb0;background:#d69bb0;color:#160d12;padding:13px 20px;border-radius:999px;font-weight:bold;cursor:pointer;margin-top:18px}
+button.secondary{background:transparent;color:#f1dce5}button:disabled{opacity:.5;cursor:default}
+.note,.status{font:13px/1.6 Arial,sans-serif;color:var(--muted);text-align:center}.status{margin:14px 0;color:var(--pink)}
+.hidden{display:none!important}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.env{padding:22px 5px;border:1px solid #a66c84;background:linear-gradient(145deg,#36202c,#140e14);border-radius:13px;color:#f5dce6;font-size:23px}
+footer{text-align:center;color:#75636c;font:11px Arial,sans-serif;margin-top:35px}
+a{color:var(--pink)}
+</style></head>
+<body><main>
+<div class="brand">A LITTLE GAME FOR TWO</div><h1>Challenge #1</h1><div class="sub">Tiga pertanyaan. Sembilan amplop. Satu kesempatan.</div>
+<section id="setup" class="panel">
+<h2>Hubungkan Challenge #1</h2>
+<p class="note">Masukkan Project URL dan Publishable key Supabase. Data ini digunakan oleh website untuk terhubung ke database.</p>
+<label>Supabase Project URL</label><input id="url" placeholder="https://xxxx.supabase.co">
+<label>Supabase Publishable key</label><textarea id="key" placeholder="sb_publishable_..."></textarea>
+<button id="connect">Hubungkan</button><p class="note">Koneksi disimpan hanya di browser ini.</p>
+</section>
+<section id="game" class="panel hidden"><h2>Jawab tiga pertanyaan</h2><div id="questions"></div><button id="submit">Periksa jawaban</button><p id="gameStatus" class="status"></p></section>
+<section id="envelopes" class="panel hidden"><h2>Pilih satu amplop</h2><p class="note">Pilih satu saja. Pilihanmu tidak bisa diulang hari ini.</p><div class="grid" id="envGrid"></div><p id="prize" class="status"></p></section>
+<section id="admin" class="panel hidden"><h2>Ruang Admin</h2><div id="loginBox"><label>Email Admin</label><input id="email" type="email"><label>Password Admin</label><input id="password" type="password"><button id="login">Masuk Admin</button></div><div id="editBox" class="hidden"><p class="note">Pertanyaan dan jawaban untuk hari ini. Jawaban disimpan dalam bentuk hash.</p><div id="editFields"></div><button id="save">Simpan pertanyaan hari ini</button><button class="secondary" id="logout">Keluar</button></div><p id="adminStatus" class="status"></p></section>
+<footer>CHALLENGE #1 · PRIVATE LITTLE UNIVERSE</footer>
+</main>
+<script>
+let db=null, envelopes=[];
+const $=id=>document.getElementById(id);
+function visitorId(){let v=localStorage.getItem('challenge1_visitor');if(!v){v=crypto.randomUUID();localStorage.setItem('challenge1_visitor',v)}return v}
+function show(id){$(id).classList.remove('hidden')}
+function hide(id){$(id).classList.add('hidden')}
+function status(id,msg){$(id).textContent=msg}
+async function connect(url,key){db=window.supabase.createClient(url,key);localStorage.setItem('c1_url',url);localStorage.setItem('c1_key',key);hide('setup');await loadQuestions()}
+async function loadQuestions(){
+ const {data,error}=await db.rpc('get_today_questions');
+ if(error){show('game');status('gameStatus','Database belum siap: '+error.message);return}
+ if(!data||data.length!==3){show('game');status('gameStatus','Pertanyaan hari ini belum diatur oleh Admin.');return}
+ $('questions').innerHTML='';
+ data.forEach(q=>{$('questions').insertAdjacentHTML('beforeend',`<label>${q.question_no}. ${escapeHtml(q.question_text)}</label><input id="a${q.question_no}" autocomplete="off" placeholder="Tulis jawabanmu">`)});
+ show('game');
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+$('connect').onclick=()=>{let u=$('url').value.trim(),k=$('key').value.trim();if(!u||!k){alert('Isi Project URL dan Publishable key dulu.');return}connect(u,k)};
+$('submit').onclick=async()=>{
+ const answers=[1,2,3].map(n=>$('a'+n)?.value||'');
+ status('gameStatus','Memeriksa jawaban...');
+ const {data,error}=await db.rpc('submit_daily_answers',{p_visitor_id:visitorId(),p_answers:answers});
+ if(error){status('gameStatus',error.message);return}
+ envelopes=data||[];hide('game');show('envelopes');$('envGrid').innerHTML='';
+ envelopes.forEach(e=>{let b=document.createElement('button');b.className='env';b.textContent='✉';b.onclick=()=>{document.querySelectorAll('.env').forEach(x=>x.disabled=true);status('prize','Isi amplopmu: '+e.prize_label);};$('envGrid').appendChild(b)});
+};
+$('login').onclick=async()=>{const {error}=await db.auth.signInWithPassword({email:$('email').value,password:$('password').value});if(error){status('adminStatus',error.message);return}
+ const {data, error:e}=await db.rpc('admin_status');if(e||!data){await db.auth.signOut();status('adminStatus','Akun ini belum diberi akses Admin.');return}
+ hide('loginBox');show('editBox');status('adminStatus','Berhasil masuk sebagai Admin.');
+ $('editFields').innerHTML=[1,2,3].map(n=>`<label>Pertanyaan ${n}</label><textarea id="q${n}"></textarea><label>Jawaban ${n}</label><input id="r${n}">`).join('');
+ const {data:qs}=await db.rpc('get_today_questions');(qs||[]).forEach(q=>$('q'+q.question_no).value=q.question_text);
+};
+$('save').onclick=async()=>{let qs=[1,2,3].map(n=>$('q'+n).value),as=[1,2,3].map(n=>$('r'+n).value);const {error}=await db.rpc('admin_save_questions',{p_questions:qs,p_answers:as});status('adminStatus',error?error.message:'Pertanyaan hari ini berhasil disimpan!')};
+$('logout').onclick=async()=>{await db.auth.signOut();show('loginBox');hide('editBox');status('adminStatus','Kamu sudah keluar.')};
+(async()=>{let u=localStorage.getItem('c1_url'),k=localStorage.getItem('c1_key');if(u&&k){$('url').value=u;$('key').value=k;await connect(u,k)}else{show('setup')}
+ if(location.hash==='#admin'){show('admin');hide('game');hide('setup')}
+})();
+</script></body></html>
